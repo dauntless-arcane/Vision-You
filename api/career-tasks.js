@@ -61,25 +61,78 @@ Rules:
 - ALWAYS return an array of 5 careers.
 `;
 
-  try {
-    const aiRes = await fetch("https://api.openai.com/v1/chat/completions", {
-      method: "POST",
-      headers: {
-        Authorization: `Bearer ${process.env.OPENAI_API_KEY}`,
-        "Content-Type": "application/json"
-      },
-      body: JSON.stringify({
-        model: "gpt-4o-mini",
-        messages: [{ role: "user", content: prompt }],
-        temperature: 0.8
-      })
+try {
+  const aiRes = await fetch("https://openrouter.ai/api/v1/chat/completions", {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${process.env.OPENROUTER_API_KEY}`,
+      "Content-Type": "application/json",
+      "HTTP-Referer": "http://localhost:3000",
+      "X-Title": "Career Guidance App"
+    },
+    body: JSON.stringify({
+      model: "openai/gpt-oss-120b:free",
+      messages: [
+        {
+          role: "system",
+          content: "You are a strict JSON generator. Output ONLY valid JSON. No markdown, no explanation."
+        },
+        {
+          role: "user",
+          content: prompt
+        }
+      ],
+      temperature: 0.3
+    })
+  });
+
+  const raw = await aiRes.json();
+  console.log("OPENROUTER RAW:", raw);
+
+  const content = raw?.choices?.[0]?.message?.content;
+
+  if (!content) {
+    return res.status(500).json({
+      error: "EMPTY_AI_RESPONSE",
+      raw
     });
-
-    const raw = await aiRes.json();
-    const content = raw.choices[0].message.content;
-
-    return res.json(JSON.parse(content));
-  } catch (error) {
-    return res.json({ error: "AI_ERROR" });
   }
+
+  // 🔒 HARD CLEAN
+  const cleaned = content
+    .replace(/```json/g, "")
+    .replace(/```/g, "")
+    .trim();
+
+  // 🔒 HARD PARSE (no silent fail)
+  let parsed;
+  try {
+    parsed = JSON.parse(cleaned);
+  } catch (err) {
+    console.error("INVALID JSON FROM AI:", cleaned);
+
+    return res.status(500).json({
+      error: "INVALID_JSON_FROM_AI",
+      raw: cleaned
+    });
+  }
+
+  // 🔒 HARD STRUCTURE CHECK
+  if (
+    !parsed.careers ||
+    !Array.isArray(parsed.careers) ||
+    parsed.careers.length !== 5
+  ) {
+    return res.status(500).json({
+      error: "INVALID_STRUCTURE",
+      raw: parsed
+    });
+  }
+
+  return res.status(200).json(parsed);
+
+} catch (error) {
+  console.error("OPENROUTER ERROR:", error);
+  return res.status(500).json({ error: "AI_ERROR" });
+}
 }

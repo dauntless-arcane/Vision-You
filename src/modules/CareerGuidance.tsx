@@ -134,7 +134,8 @@ export default function CareerGuidance({ onBack }: CareerGuidanceProps) {
       });
 
       const json = await res.json();
-
+      console.log("STATUS:", res.status);
+      console.log("RAW RESPONSE:", res);
       if (json?.careers) {
         setAiResult(json);
       } else {
